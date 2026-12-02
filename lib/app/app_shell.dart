@@ -134,7 +134,7 @@ class _AppShellState extends State<AppShell> {
         backgroundColor: SurfaceSettings.instance.color,
         title: const Text('Video Pro Max'),
         content: const Text(
-          'Windows 桌面端视频客户端\n当前版本：0.2.0\n视频来源：哔哩哔哩',
+          'Windows 桌面端视频客户端\n当前版本：0.3.0\n视频来源：哔哩哔哩',
           style: TextStyle(fontSize: 12, height: 1.8),
         ),
         actions: [
