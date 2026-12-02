@@ -6,11 +6,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/proxy_settings.dart';
+import '../app/theme_controller.dart';
 import '../app/window_chrome.dart';
 import '../bili/prefs.dart';
 import 'font_settings.dart';
+import 'glass_surface.dart';
+import 'theme/app_theme.dart';
 import 'wallpaper.dart';
 import 'surface_settings.dart';
+import '../yt/cookie_picker.dart';
+import '../yt/yt_auth.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.prefs, this.onBack});
@@ -24,11 +29,15 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _proxyCtrl;
+  late final TextEditingController _ytCookiePathCtrl;
 
   @override
   void initState() {
     super.initState();
     _proxyCtrl = TextEditingController(text: widget.prefs.proxyUrl);
+    _ytCookiePathCtrl = TextEditingController(
+      text: YtAuth.instance.cookiePath.value,
+    );
     unawaited(
       widget.prefs.load().then((_) {
         if (!mounted) return;
@@ -41,6 +50,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _proxyCtrl.dispose();
+    _ytCookiePathCtrl.dispose();
     super.dispose();
   }
 
@@ -66,6 +76,18 @@ class _SettingsPageState extends State<SettingsPage> {
     _apply(() {
       widget.prefs.fontDelta = delta;
       FontSettings.instance.restore(delta);
+    });
+  }
+
+  void _setThemeMode(ThemeMode mode) {
+    final value = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.system => 'system',
+      ThemeMode.dark => 'dark',
+    };
+    _apply(() {
+      widget.prefs.themeMode = value;
+      ThemeController.instance.setMode(mode);
     });
   }
 
@@ -120,7 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
           Text(
             '外观、播放、弹幕、下载与视频来源',
-            style: TextStyle(fontSize: 12, color: const Color(0xFF8B9099)),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
           _section(
@@ -128,6 +150,30 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.text_fields,
             title: '外观',
             children: [
+              const Text('外观模式', style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final entry in const {
+                    'dark': '黑夜',
+                    'light': '白天',
+                    'system': '跟随系统',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: widget.prefs.themeMode == entry.key,
+                      onSelected: (_) => _setThemeMode(
+                        switch (entry.key) {
+                          'light' => ThemeMode.light,
+                          'system' => ThemeMode.system,
+                          _ => ThemeMode.dark,
+                        },
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('全局字号'),
@@ -174,9 +220,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   SurfaceSettings.instance.update(value);
                 }),
               ),
-              const Text(
-                '正文面板的深色底板，越高越易读；与壁纸风格无关。',
-                style: TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+              Text(
+                '正文面板的主题底板，越高越易读；与壁纸风格无关。',
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -185,10 +231,10 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.wallpaper,
             title: '壁纸',
             children: [
-              const Text(
+              Text(
                 '背景由代码实时绘制，不依赖图片资源；深色 8 套、浅色 8 套，'
                 '切换即时生效。浅色壁纸会自动换用浅色底板并把强度提到推荐值。',
-                style: TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -248,9 +294,9 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.language,
             title: '网络与 YouTube',
             children: [
-              const Text(
+              Text(
                 'YouTube 通常需要代理，B站一般直连即可。代理会同时用于地址解析与视频播放。',
-                style: TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -287,9 +333,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 valueListenable: ProxySettings.instance.current,
                 builder: (_, value, __) => Text(
                   '当前生效：${value.isEmpty ? '直连' : value}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFF8B9099),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -310,9 +356,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 '代理带宽不足时高画质会频繁缓冲，按实际线路选择。',
-                style: TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -408,6 +454,7 @@ class _SettingsPageState extends State<SettingsPage> {
               DropdownButtonFormField<int>(
                 initialValue: widget.prefs.downloadQualityId,
                 decoration: const InputDecoration(labelText: '默认画质'),
+                dropdownColor: AppTheme.readingBase(Theme.of(context).brightness),
                 items: const [
                   DropdownMenuItem(value: -1, child: Text('每次询问')),
                   DropdownMenuItem(value: 16, child: Text('360P')),
@@ -443,6 +490,7 @@ class _SettingsPageState extends State<SettingsPage> {
               DropdownButtonFormField<int>(
                 initialValue: widget.prefs.downloadSpeedLimit,
                 decoration: const InputDecoration(labelText: '下载限速'),
+                dropdownColor: AppTheme.readingBase(Theme.of(context).brightness),
                 items: const [
                   DropdownMenuItem(value: 0, child: Text('不限速')),
                   DropdownMenuItem(value: 1024 * 1024, child: Text('1 MB/s')),
@@ -481,6 +529,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Icon(Icons.check_circle, color: Color(0xFF69DB7C)),
               ),
               const SizedBox(height: 8),
+              _buildYtAuth(),
+              const SizedBox(height: 8),
               Text(
                 '新平台将通过统一 VideoSource 接口接入，不会在主页中增加平台分支。',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
@@ -492,6 +542,204 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// YouTube 登录区：浏览器一键读取 / 导入 cookies.txt / 验证 / 清除。
+  Widget _buildYtAuth() {
+    final scheme = Theme.of(context).colorScheme;
+    final auth = YtAuth.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([auth.mode, auth.verified]),
+      builder: (context, _) {
+        final active = auth.isActive;
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: SurfaceSettings.instance.color,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: context.glass.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    active ? Icons.check_circle : Icons.info_outline,
+                    size: 16,
+                    color: active ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'YouTube 登录：${auth.statusLabel}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (active)
+                    TextButton(
+                      onPressed: () => unawaited(_clearYtAuth()),
+                      child: const Text('清除', style: TextStyle(fontSize: 11)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '遇到人机验证时，配置登录凭证可恢复搜索与播放。'
+                '凭证仅保存在本机，不会上传。',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // 浏览器读取
+              Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: auth.browser.value,
+                      decoration: const InputDecoration(
+                        labelText: '浏览器',
+                        isDense: true,
+                      ),
+                      dropdownColor: AppTheme.readingBase(scheme.brightness),
+                      items: [
+                        for (final browser in YtAuth.browsers)
+                          DropdownMenuItem(
+                            value: browser,
+                            child: Text(browser, style: TextStyle(fontSize: 12)),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) auth.browser.value = value;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => unawaited(_useBrowserCookies()),
+                    child: const Text(
+                      '从浏览器读取',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_importCookies()),
+                    icon: const Icon(Icons.upload_file, size: 14),
+                    label: const Text(
+                      '导入 cookies.txt',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    onPressed: auth.mode.value != YtAuthMode.none
+                        ? () => unawaited(_verifyYtAuth())
+                        : null,
+                    icon: const Icon(Icons.verified_user, size: 14),
+                    label: const Text(
+                      '验证登录',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // 对话框识别不到文件时，可直接粘贴完整路径导入。
+              TextField(
+                controller: _ytCookiePathCtrl,
+                decoration: InputDecoration(
+                  labelText: 'cookies.txt 完整路径（可直接粘贴）',
+                  hintText: r'C:\Users\<用户名>\Downloads\Video\cookies.txt',
+                  isDense: true,
+                  suffixIcon: IconButton(
+                    tooltip: '导入此路径的文件',
+                    icon: const Icon(Icons.login, size: 15),
+                    onPressed: () => unawaited(_importCookiesFromPath()),
+                  ),
+                ),
+                style: TextStyle(fontSize: 11, color: scheme.onSurface),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _useBrowserCookies() async {
+    final auth = YtAuth.instance;
+    try {
+      await auth.useBrowser(auth.browser.value);
+      _snackYt('已选择从 ${auth.browser.value} 读取，点「验证登录」确认');
+    } catch (error) {
+      _snackYt('设置失败：$error');
+    }
+  }
+
+  Future<void> _importCookies() async {
+    final path = CookiePicker.pickCookieFile();
+    if (path == null) return;
+    try {
+      await YtAuth.instance.importCookieFile(path);
+      setState(() {});
+      _snackYt('cookies.txt 已导入，点「验证登录」确认');
+    } catch (error) {
+      _snackYt('导入失败：$error');
+    }
+  }
+
+  /// 从输入框里的完整路径导入，绕开文件对话框。
+  Future<void> _importCookiesFromPath() async {
+    var path = _ytCookiePathCtrl.text.trim();
+    if (path.isEmpty) {
+      _snackYt('请先粘贴 cookies.txt 的完整路径');
+      return;
+    }
+    // 支持带引号粘贴（从资源管理器复制路径时常见）。
+    if (path.length >= 2 &&
+        path.startsWith('"') &&
+        path.endsWith('"')) {
+      path = path.substring(1, path.length - 1);
+    }
+    try {
+      await YtAuth.instance.importCookieFile(path);
+      setState(() {});
+      _snackYt('cookies.txt 已导入，请点「验证登录」确认');
+    } catch (error) {
+      _snackYt('导入失败：$error');
+    }
+  }
+
+  Future<void> _verifyYtAuth() async {
+    _snackYt('正在验证 YouTube 登录…');
+    final error = await YtAuth.instance.verify();
+    if (!mounted) return;
+    _snackYt(error ?? 'YouTube 登录有效，可以正常搜索和播放');
+    setState(() {});
+  }
+
+  Future<void> _clearYtAuth() async {
+    await YtAuth.instance.clear();
+    setState(() {});
+    _snackYt('已清除 YouTube 登录凭证');
+  }
+
+  void _snackYt(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
     );
   }
 
@@ -544,7 +792,9 @@ class _SettingsPageState extends State<SettingsPage> {
           color: SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? const Color(0xFF5B8CFF) : const Color(0xFF2A313E),
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : context.glass.border,
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -557,14 +807,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 height: 78,
                 width: double.infinity,
                 child: style == null
-                    ? const ColoredBox(
-                        color: Color(0xFF0B0E14),
+                    ? ColoredBox(
+                        color: AppTheme.readingBase(
+                          Theme.of(context).brightness,
+                        ),
                         child: Center(
                           child: Text(
                             '关闭',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Color(0xFF657086),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -594,21 +846,24 @@ class _SettingsPageState extends State<SettingsPage> {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1B2A4A),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: const Text(
+                    child: Text(
                       '日/夜',
-                      style: TextStyle(fontSize: 9, color: Color(0xFFB8CBFF)),
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ),
                   ),
                 ],
                 const Spacer(),
                 if (selected)
-                  const Icon(
+                  Icon(
                     Icons.check_circle,
                     size: 13,
-                    color: Color(0xFF5B8CFF),
+                    color: Theme.of(context).colorScheme.primary,
                   ),
               ],
             ),
@@ -616,10 +871,10 @@ class _SettingsPageState extends State<SettingsPage> {
             Text(
               style?.desc ?? '只用纯底色，不绘制背景',
               maxLines: 2,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 height: 1.35,
-                color: Color(0xFF8B9099),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -634,35 +889,35 @@ class _SettingsPageState extends State<SettingsPage> {
     required String title,
     required List<Widget> children,
   }) {
-    return Card(
-      color: SurfaceSettings.instance.color,
+    return GlassSurface(
+      level: GlassLevel.reading,
+      blur: false,
       margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFF2A313E)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 18, color: const Color(0xFF9FB0FF)),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+      borderRadius: BorderRadius.circular(14),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ...children,
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
       ),
     );
   }

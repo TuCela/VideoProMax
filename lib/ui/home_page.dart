@@ -28,6 +28,7 @@ import '../bili/history.dart';
 import '../bili/models.dart';
 import '../yt/youtube_client.dart';
 import '../yt/ytdlp.dart';
+import '../yt/yt_auth.dart';
 import '../bili/prefs.dart';
 import 'category_bar.dart';
 import 'comments_panel.dart';
@@ -37,8 +38,10 @@ import 'download_dialog.dart';
 import 'danmaku_layer.dart';
 import 'download_page.dart';
 import 'episode_panel.dart';
+import 'fade_through.dart';
 import 'font_settings.dart';
 import 'fullscreen_window.dart';
+import 'glass_surface.dart';
 import 'history_view.dart';
 import 'home_header.dart';
 import 'login_dialog.dart';
@@ -51,6 +54,8 @@ import 'results_list.dart';
 import 'search_filter_bar.dart';
 import 'space_page.dart';
 import 'surface_settings.dart';
+import 'theme/app_theme.dart';
+import 'youtube_channel_page.dart';
 
 /// 首页分区数据见 `category_bar.dart`。
 class HomePage extends StatefulWidget {
@@ -58,11 +63,13 @@ class HomePage extends StatefulWidget {
     super.key,
     this.destination,
     this.prefs,
+    this.platformNotifier,
     this.onDownloadCountChanged,
   });
 
   final ValueNotifier<AppDestination>? destination;
   final AppPrefs? prefs;
+  final ValueNotifier<String>? platformNotifier;
   final ValueChanged<int>? onDownloadCountChanged;
 
   @override
@@ -95,6 +102,8 @@ class HomePageState extends State<HomePage> {
 
   /// 当前视频源平台：bili / youtube / other。
   String _platform = 'bili';
+  bool _platformReady = false;
+  String? _pendingPlatform;
 
   bool get _isYoutube => _platform == 'youtube';
 
@@ -155,6 +164,10 @@ class HomePageState extends State<HomePage> {
 
   /// 当前打开的 UP 主空间 mid（0 表示未打开）。
   int _upMid = 0;
+
+  /// 当前 YouTube 频道 ID（来自正在播放的视频，用于跳频道页）。
+  String _ytChannelId = '';
+  String _ytChannelName = '';
   bool _localPlaying = false;
   String _localTitle = '';
 
@@ -219,6 +232,8 @@ class HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _platform = widget.platformNotifier?.value ?? _platform;
+    widget.platformNotifier?.addListener(_onPlatformChanged);
     _downloadStore.addListener(_onDownloadStoreChanged);
     widget.destination?.addListener(_onDestinationChanged);
     // 如果初始就是收起态（例如后续改成默认收起），展开按钮要立即可见。
@@ -330,6 +345,9 @@ _player.stream.position.listen((value) {
     return {
       if (_client.streamHeaders['User-Agent'] != null)
         'User-Agent': _client.streamHeaders['User-Agent']!,
+      // googlevideo 直链校验来源；缺 Origin 时个别视频会 403，
+      // 表现为“当前线路加载失败”。B站 Referer 绝不能带，但 Origin 可以。
+      'Origin': 'https://www.youtube.com',
     };
   }
 
@@ -344,6 +362,7 @@ _player.stream.position.listen((value) {
     await _history.load();
     await _prefs.load();
     await ProxySettings.instance.load(_prefs);
+    await YtAuth.instance.load(_prefs);
     await YtDlp.instance.init();
     try {
       await (_player.platform as dynamic).setProperty(
@@ -376,6 +395,7 @@ _player.stream.position.listen((value) {
     final fitIndex = ['contain', 'cover', 'fill'].indexOf(_prefs.fit);
     _fitIndex = fitIndex < 0 ? 0 : fitIndex;
     _platform = _prefs.platform;
+    _syncPlatformNotifier();
     await _applyBufferSeconds(_prefs.bufferSeconds);
     try {
       await _player.setVolume(_prefs.volume);
@@ -383,6 +403,11 @@ _player.stream.position.listen((value) {
     unawaited(_refreshCloudHistory(force: true));
     if (mounted) setState(() {});
     await _loadFeed(0);
+    _platformReady = true;
+    final pendingPlatform = _pendingPlatform;
+    if (pendingPlatform != null && pendingPlatform != _platform) {
+      _changePlatform(pendingPlatform);
+    }
     final initialDestination = widget.destination?.value;
     if (initialDestination == AppDestination.downloads) {
       setState(() => _page = 1);
@@ -396,6 +421,7 @@ _player.stream.position.listen((value) {
     final smokeYt = Platform.environment['VIDEOHUB_SMOKE_YT'];
     if (smokeYt != null && smokeYt.isNotEmpty) {
       _platform = 'youtube';
+      _syncPlatformNotifier();
       await Future<void>.delayed(const Duration(milliseconds: 600));
       await _playYoutube(
         VideoItem(
@@ -727,6 +753,8 @@ _player.stream.position.listen((value) {
         _play = play;
         _stream = stream;
         _ytDescription = video.description;
+        _ytChannelId = video.channelId;
+        _ytChannelName = video.author;
         _duration = Duration(seconds: video.durationSeconds);
       });
       await _openStream(stream, play.audio, resumeAt);
@@ -834,11 +862,29 @@ _player.stream.position.listen((value) {
     _ => '哔哩哔哩视频源即将接入，敬请期待',
   };
 
+  void _onPlatformChanged() {
+    final code = widget.platformNotifier?.value;
+    if (code == null || code == _platform) return;
+    if (!_platformReady) {
+      _pendingPlatform = code;
+      return;
+    }
+    _changePlatform(code);
+  }
+
+  void _syncPlatformNotifier() {
+    final notifier = widget.platformNotifier;
+    if (notifier != null && notifier.value != _platform) {
+      notifier.value = _platform;
+    }
+  }
+
   void _changePlatform(String code) {
     if (code == _platform) return;
     // 画质偏好按平台各自记忆，切平台时先清掉内存里的旧值。
     _preferredQn = null;
     setState(() => _platform = code);
+    _syncPlatformNotifier();
     _prefs.platform = code;
     unawaited(_prefs.save());
     if (code == 'bili' || code == 'youtube') {
@@ -873,6 +919,10 @@ _player.stream.position.listen((value) {
 
   /// 「UP首页」按钮：默认打开当前登录账号的空间。
   void _openOwnSpace() {
+    if (_isYoutube) {
+      _openYoutubeChannel();
+      return;
+    }
     if (!_auth.isLoggedIn) {
       _snack('请先扫码登录，再打开 UP 首页');
       widget.destination?.value = AppDestination.home;
@@ -908,6 +958,18 @@ _player.stream.position.listen((value) {
         _upMid = mid;
         _page = 2;
       });
+    widget.destination?.value = AppDestination.space;
+  }
+
+  /// 打开 YouTube 频道页（视频下方作者 chip 走这里）。
+  void _openYoutubeChannel() {
+    if (_ytChannelId.isEmpty) {
+      _snack('请先播放一个 YouTube 视频，再打开它的频道页');
+      return;
+    }
+    _theaterMode.value = false;
+    DanmakuBridge.instance.episodePanelVisible.value = false;
+    if (mounted) setState(() => _page = 2);
     widget.destination?.value = AppDestination.space;
   }
 
@@ -1421,14 +1483,19 @@ _player.stream.position.listen((value) {
   }
 
   /// 卡顿看门狗：B站主 CDN 偶尔给截断/极慢的流，4 秒还没缓冲就换备用线路。
+  /// YouTube 直链通常只有一条，且走代理时首帧可能要十几秒，用更宽松的阈值：
+  /// 12 秒才判失败，单线路也重试一次，避免误杀慢启动。
   void _watchStall(
     DashStream video,
     DashStream? audio,
     Duration startAt,
-    int seq,
-  ) {
+    int seq, [
+    int retries = 0,
+  ]) {
     _stallTimer?.cancel();
     if (seq != _openSeq) return;
+    final yt = _isYoutube;
+    final maxChecks = yt ? 6 : 2;
     var checks = 0;
     _stallTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
       if (seq != _openSeq) {
@@ -1436,31 +1503,51 @@ _player.stream.position.listen((value) {
         return;
       }
       checks += 1;
-      // 已正常起播：撤掉看门狗。
-      if (_player.state.position > const Duration(milliseconds: 500) ||
-          _buffer > const Duration(seconds: 2)) {
+      // 已正常起播：撤掉看门狗。YouTube 用更宽松的条件——
+      // 有任意缓冲或位置推进都算起播，不要求 2 秒缓冲。
+      final started = yt
+          ? (_player.state.position > Duration.zero ||
+              _buffer > Duration.zero)
+          : (_player.state.position > const Duration(milliseconds: 500) ||
+              _buffer > const Duration(seconds: 2));
+      if (started) {
         timer.cancel();
         return;
       }
-      // 试完所有线路还不行：提示用户并停止。
-      if (_streamUrlIndex >= _streamUrls.length - 1) {
+      // 至少等 maxChecks 次检查（B站 4 秒 / YouTube 12 秒）。
+      if (checks < maxChecks) return;
+
+      final hasBackup = _streamUrlIndex < _streamUrls.length - 1;
+      if (!hasBackup && retries >= (yt ? 1 : 0)) {
         timer.cancel();
         if (mounted) {
           _snack('当前线路加载失败，请换一个视频或稍后重试');
         }
         return;
       }
-      if (checks < 2) return; // 至少给 4 秒
       timer.cancel();
-      _streamUrlIndex += 1;
+      if (hasBackup) {
+        _streamUrlIndex += 1;
+      } else {
+        // 没有备用线路：重试同一条（代理抖动时常常第二次就成功）。
+        retries += 1;
+      }
       if (mounted) {
-        setState(() => _message = '主线路较慢，正在切换备用线路…');
+        setState(
+          () => _message = hasBackup
+              ? '主线路较慢，正在切换备用线路…'
+              : '网络较慢，正在重试…',
+        );
       }
       try {
-        // 切线路也要排进同一条串行链，避免与用户新点的视频并发 open。
+        // 切线路/重试都排进同一条串行链，避免与用户新点的视频并发 open。
         await _serializeOpen(
           () => _openStreamAtCurrent(video, audio, startAt, seq),
         );
+        // 重试后重新挂看门狗，再给一轮时间（保留已用重试次数，避免无限重试）。
+        if (seq == _openSeq && mounted) {
+          _watchStall(video, audio, startAt, seq, retries);
+        }
       } catch (_) {
         if (mounted) _snack('备用线路也加载失败');
       }
@@ -1492,6 +1579,7 @@ _player.stream.position.listen((value) {
     if (youtubeId != null) {
       if (!_isYoutube) {
         setState(() => _platform = 'youtube');
+        _syncPlatformNotifier();
         _prefs.platform = 'youtube';
         unawaited(_prefs.save());
       }
@@ -1528,6 +1616,7 @@ _player.stream.position.listen((value) {
       // 从 YouTube 页面粘 B站链接时自动切回 B站源，否则播放会走错分支。
       if (_platform != 'bili') {
         setState(() => _platform = 'bili');
+        _syncPlatformNotifier();
         _prefs.platform = 'bili';
         unawaited(_prefs.save());
       }
@@ -1653,6 +1742,9 @@ _player.stream.position.listen((value) {
     final entry = HistoryEntry(
       key: isPgc ? 'ep:$_currentEpId' : 'v:${current.bvid}:${play.cid}',
       kind: isPgc ? 'pgc' : 'video',
+      // 按平台打标，历史页才能把 YouTube 与 B站分隔开。
+      platform: _isYoutube ? 'youtube' : 'bilibili',
+      videoId: current.bvid,
       bvid: current.bvid,
       cid: play.cid,
       epId: _currentEpId,
@@ -1739,6 +1831,18 @@ _player.stream.position.listen((value) {
 
   Future<void> _resumeFromHistory(HistoryEntry entry) async {
     _goHome();
+    // 跨平台续播：先把视频源切到记录所属平台，_playVideo 会据此分流链路。
+    if (entry.platform == 'youtube' && !_isYoutube) {
+      setState(() => _platform = 'youtube');
+      _syncPlatformNotifier();
+      _prefs.platform = 'youtube';
+      unawaited(_prefs.save());
+    } else if (entry.platform != 'youtube' && _isYoutube) {
+      setState(() => _platform = 'bili');
+      _syncPlatformNotifier();
+      _prefs.platform = 'bili';
+      unawaited(_prefs.save());
+    }
     final startAt = Duration(seconds: entry.positionSeconds);
     if (entry.kind == 'pgc' && entry.epId != null) {
       var seasonId = entry.seasonId;
@@ -2178,6 +2282,7 @@ _player.stream.position.listen((value) {
 
   @override
   void dispose() {
+    widget.platformNotifier?.removeListener(_onPlatformChanged);
     widget.destination?.removeListener(_onDestinationChanged);
     _downloadStore.removeListener(_onDownloadStoreChanged);
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
@@ -2280,6 +2385,7 @@ _player.stream.position.listen((value) {
                 loggedIn: _auth.isLoggedIn,
                 userName: _auth.user?.name ?? '',
                 avatarUrl: _auth.user?.avatar ?? '',
+                showBiliAccount: !_isYoutube,
                 onLogin: () => unawaited(_login()),
                 onLogout: () async {
                   await _auth.logout();
@@ -2292,86 +2398,113 @@ _player.stream.position.listen((value) {
                 onSettings: () =>
                     widget.destination?.value = AppDestination.settings,
                 onUpSpace: _openOwnSpace,
-                platform: _platform,
-                onPlatformChanged: _changePlatform,
               ),
-              if (_page == 0) ...[
-                if (_isYoutube)
-                  _buildYoutubeCategoryBar()
-                else
-                  CategoryBar(
-                    page: _page,
-                    feedIndex: _feedIndex,
-                    onSelectFeed: (index) => unawaited(_loadFeed(index)),
-                    onRestoreSearch: _restoreSearchResults,
-                  ),
-              ],
-              if (_page == 1)
-                _buildDownloadPage()
-              else if (_page == 2)
-                Expanded(
-                  child: SpacePage(
-                    key: ValueKey('space-$_upMid'),
-                    client: _client,
-                    mid: _upMid,
-                    onPlay: (item) {
-                      widget.destination?.value = AppDestination.home;
-                      setState(() => _page = 0);
-                      unawaited(_playVideo(item));
-                    },
-                  ),
-                )
-              else if (_page == 3)
-                Expanded(
-                  child: HistoryView(
-                    store: _history,
-                    cloudEntries: _cloudHistory,
-                    onSelect: (entry) => unawaited(_resumeFromHistory(entry)),
-                  ),
-                )
-              else
-                Expanded(
-                  child: _buildSplitRow(
-                    left: ResultsList(
-                      title: _feedIndex == -1
-                          ? '搜索结果'
-                          : _isYoutube
-                          ? (_feedIndex >= 0 &&
-                                    _feedIndex < kYoutubeCategories.length
-                                ? kYoutubeCategories[_feedIndex].name
-                                : 'YouTube')
-                          : (_feedIndex == 0
-                                ? '推荐'
-                                : kAllBiliCategories[_feedIndex - 1].name),
-                      items: _items,
-                      loading: _searching || _feedLoading,
-                      feedLoading: _feedLoading,
-                      hasMore: _feedHasMore,
-                      message: _message,
-                      scrollController: _listScroll,
-                      onTap: (item) => unawaited(_playVideo(item)),
-                      onCollapse: _toggleResultsCollapsed,
-                      onRefresh: _feedIndex >= 0
-                          ? () => unawaited(_loadFeed(_feedIndex))
-                          : null,
-                      currentBvid: _current?.bvid,
-                      currentSeasonId: _current?.seasonId,
-                      showFilter: _feedIndex == -1,
-                      filter: _searchFilter,
-                      onFilterChanged: (f) {
-                        setState(() => _searchFilter = f);
-                        unawaited(_search());
-                      },
-                    ),
-                    right: _buildPlayer(),
-                    collapsible: true,
-                  ),
+              Expanded(
+                child: FadeThroughSwitcher(
+                  pageKey: _page,
+                  child: _buildPageContent(),
                 ),
+              ),
             ],
           );
         },
       ),
     );
+  }
+
+  Widget _buildPageContent() {
+    switch (_page) {
+      case 1:
+        return _buildDownloadPage();
+      case 2:
+        if (_isYoutube) {
+          return SizedBox.expand(
+            child: YoutubeChannelPage(
+              key: ValueKey('yt-channel-$_ytChannelId'),
+              channelId: _ytChannelId,
+              initialName: _ytChannelName,
+              onBack: _goHome,
+              onPlay: (item) {
+                widget.destination?.value = AppDestination.home;
+                setState(() => _page = 0);
+                unawaited(_playVideo(item));
+              },
+            ),
+          );
+        }
+        return SizedBox.expand(
+          child: SpacePage(
+            key: ValueKey('space-$_upMid'),
+            client: _client,
+            mid: _upMid,
+            onPlay: (item) {
+              widget.destination?.value = AppDestination.home;
+              setState(() => _page = 0);
+              unawaited(_playVideo(item));
+            },
+          ),
+        );
+      case 3:
+        return SizedBox.expand(
+          child: HistoryView(
+            store: _history,
+            cloudEntries: _cloudHistory,
+            onSelect: (entry) => unawaited(_resumeFromHistory(entry)),
+            currentPlatform: _platform,
+          ),
+        );
+      default:
+        return Column(
+          children: [
+            if (_isYoutube)
+              _buildYoutubeCategoryBar()
+            else
+              CategoryBar(
+                page: _page,
+                feedIndex: _feedIndex,
+                onSelectFeed: (index) => unawaited(_loadFeed(index)),
+                onRestoreSearch: _restoreSearchResults,
+              ),
+            Expanded(
+              child: _buildSplitRow(
+                left: ResultsList(
+                  title: _feedIndex == -1
+                      ? '搜索结果'
+                      : _isYoutube
+                      ? (_feedIndex >= 0 &&
+                                _feedIndex < kYoutubeCategories.length
+                            ? kYoutubeCategories[_feedIndex].name
+                            : 'YouTube')
+                      : (_feedIndex == 0
+                            ? '推荐'
+                            : kAllBiliCategories[_feedIndex - 1].name),
+                  items: _items,
+                  loading: _searching || _feedLoading,
+                  feedLoading: _feedLoading,
+                  hasMore: _feedHasMore,
+                  message: _message,
+                  scrollController: _listScroll,
+                  onTap: (item) => unawaited(_playVideo(item)),
+                  onCollapse: _toggleResultsCollapsed,
+                  onRefresh: _feedIndex >= 0
+                      ? () => unawaited(_loadFeed(_feedIndex))
+                      : null,
+                  currentBvid: _current?.bvid,
+                  currentSeasonId: _current?.seasonId,
+                  showFilter: _feedIndex == -1,
+                  filter: _searchFilter,
+                  onFilterChanged: (f) {
+                    setState(() => _searchFilter = f);
+                    unawaited(_search());
+                  },
+                ),
+                right: _buildPlayer(),
+                collapsible: true,
+              ),
+            ),
+          ],
+        );
+    }
   }
 
   /// 字体大小调节按钮组：− / 当前值 / +，每次 ±1px。
@@ -2403,7 +2536,15 @@ _player.stream.position.listen((value) {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(width: panelWidth, child: left),
+                      SizedBox(
+                        width: panelWidth,
+                        child: GlassSurface(
+                          level: GlassLevel.content,
+                          blur: false,
+                          borderRadius: BorderRadius.circular(16),
+                          child: left,
+                        ),
+                      ),
                       _buildDragDivider(totalWidth: total),
                     ],
                   ),
@@ -2464,18 +2605,26 @@ _player.stream.position.listen((value) {
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFF20242C),
-          borderRadius: BorderRadius.circular(5),
+          color: context.glass.fieldFill,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: context.glass.border),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               '展开',
-              style: TextStyle(fontSize: 13, color: Color(0xFF9FB0FF)),
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
             SizedBox(width: 2),
-            Icon(Icons.chevron_right, size: 16, color: Color(0xFF9FB0FF)),
+            Icon(
+              Icons.chevron_right,
+              size: 16,
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ],
         ),
       ),
@@ -2500,7 +2649,7 @@ _player.stream.position.listen((value) {
           width: 6,
           color: Colors.transparent,
           alignment: Alignment.center,
-          child: Container(width: 1, color: const Color(0xFF2A2E36)),
+          child: Container(width: 1, color: context.glass.border),
         ),
       ),
     );
@@ -2508,7 +2657,7 @@ _player.stream.position.listen((value) {
 
   /// 下载管理页：左侧任务列表（筛选），右侧复用播放器。
   Widget _buildDownloadPage() {
-    return Expanded(
+    return SizedBox.expand(
       child: _buildSplitRow(
         left: DownloadList(
           store: _downloadStore,
@@ -2797,7 +2946,11 @@ fitIndex: _fitIndex,
     final item = _current;
     if (item == null) return const SizedBox.shrink();
     if (_isYoutube) {
-      return UploaderChip(author: item.author, face: '', onTap: () {});
+      return UploaderChip(
+        author: item.author,
+        face: '',
+        onTap: _openYoutubeChannel,
+      );
     }
     final mid = (_detail?.ownerMid ?? 0) > 0 ? _detail!.ownerMid : item.mid;
     final face = (_detail?.ownerFace ?? '').isNotEmpty
@@ -2840,7 +2993,7 @@ fitIndex: _fitIndex,
               minimumSize: const Size(0, 26),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              foregroundColor: const Color(0xFF9FB0FF),
+              foregroundColor: Theme.of(context).colorScheme.primary,
             ),
             child: Text(
               _descExpanded ? '收起' : '展开全部',
@@ -2880,19 +3033,22 @@ fitIndex: _fitIndex,
   }
 
   Widget _ytCategoryChip(String label, bool selected, VoidCallback onTap) {
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: selected
-              ? const Color(0xFF1B2A4A).withValues(alpha: 0.6)
-              : SurfaceSettings.instance.color,
-          borderRadius: BorderRadius.circular(16),
+              ? scheme.primary.withValues(alpha: 0.16)
+              : context.glass.fieldFill,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? const Color(0xFF385A9F) : const Color(0xFF232A36),
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.42)
+                : context.glass.border,
           ),
         ),
         child: Center(
@@ -2901,9 +3057,7 @@ fitIndex: _fitIndex,
             style: TextStyle(
               fontSize: 12,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected
-                  ? const Color(0xFFB8CBFF)
-                  : const Color(0xFF929BAD),
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -2949,9 +3103,9 @@ fitIndex: _fitIndex,
                       padding: const EdgeInsets.all(12),
                       child: Text(
                         _localTitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFFC9CDD4),
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -2976,11 +3130,14 @@ fitIndex: _fitIndex,
             leading: showExpand ? _buildInlineExpandButton() : null,
             onPlayUrl: _playFromUrl,
           ),
-          const Expanded(
+          Expanded(
             child: Center(
               child: Text(
                 '从左侧选择视频，或在上方粘贴链接回车播放',
-                style: TextStyle(fontSize: 12, color: Color(0xFF8B9099)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -3094,12 +3251,12 @@ Wrap(
             if (current.play > 0)
               Text(
                 '${_fmtPlayCount(current.play)}播放',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             if (_duration > Duration.zero)
               Text(
                 '视频 ${_fmt(_duration)}',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF8B9099)),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             if (_currentPart != null &&
                 _currentPart!.isNotEmpty &&
@@ -3142,7 +3299,7 @@ const SizedBox(height: 10),
                       fontSize: 10,
                       color: buffer.inSeconds < 3
                           ? const Color(0xFFFFB86B)
-                          : const Color(0xFF657086),
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 );
@@ -3201,7 +3358,7 @@ const SizedBox(height: 10),
             const Spacer(),
           ],
         ),
-        const Divider(height: 1, color: Color(0xFF23262D)),
+        Divider(height: 1, color: context.glass.border),
         const SizedBox(height: 10),
 if (_detailTab == 0 || _isYoutube) ...[
           _buildDescription(),
@@ -3245,7 +3402,11 @@ if (_detailTab == 0 || _isYoutube) ...[
                 child: SingleChildScrollView(
                   controller: _pageScroll,
                   padding: const EdgeInsets.all(16),
-                  child: details,
+                  child: GlassSurface(
+                    level: GlassLevel.reading,
+                    blur: false,
+                    child: details,
+                  ),
                 ),
               ),
             ] else
@@ -3259,7 +3420,11 @@ if (_detailTab == 0 || _isYoutube) ...[
                       videoRow,
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        child: details,
+                        child: GlassSurface(
+                    level: GlassLevel.reading,
+                    blur: false,
+                    child: details,
+                  ),
                       ),
                     ],
                   ),
@@ -3311,7 +3476,7 @@ class _QualityMenu extends StatelessWidget {
       color: SurfaceSettings.instance.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: Color(0xFF2A313E)),
+        side: BorderSide(color: context.glass.border),
       ),
       onSelected: (value) {
         if (value == -1) {
@@ -3350,7 +3515,7 @@ class _QualityMenu extends StatelessWidget {
           children: [
             Text(
               '画质 $label',
-              style: const TextStyle(fontSize: 11, color: Color(0xFFC9CDD4)),
+              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface),
             ),
             const SizedBox(width: 4),
             const Icon(Icons.expand_more, size: 13, color: Color(0xFF6E7480)),
@@ -3377,7 +3542,7 @@ class _ToolChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = onTap == null
         ? const Color(0xFF4A4F58)
-        : const Color(0xFFC9CDD4);
+        : Theme.of(context).colorScheme.onSurface;
     return Tooltip(
       message: label,
       child: InkWell(
@@ -3427,7 +3592,7 @@ class _DetailTab extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: active ? const Color(0xFF5B8CFF) : SurfaceSettings.instance.color,
+              color: active ? Theme.of(context).colorScheme.primary : SurfaceSettings.instance.color,
               width: 2,
             ),
           ),
@@ -3436,7 +3601,7 @@ class _DetailTab extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: active ? const Color(0xFF9FB0FF) : const Color(0xFF8B9099),
+            color: active ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -3480,7 +3645,7 @@ class _PlayerMoreButton extends StatelessWidget {
       color: SurfaceSettings.instance.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: Color(0xFF2A313E)),
+        side: BorderSide(color: context.glass.border),
       ),
       onSelected: (value) {
         switch (value) {
@@ -3519,9 +3684,9 @@ class _PlayerMoreButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: const Color(0xFF2A313E)),
+          border: Border.all(color: context.glass.border),
         ),
-        child: const Icon(Icons.more_horiz, size: 16, color: Color(0xFFC9CDD4)),
+        child: Icon(Icons.more_horiz, size: 16, color: Theme.of(context).colorScheme.onSurface),
       ),
     );
   }
@@ -3545,7 +3710,7 @@ class _BufferTargetButton extends StatelessWidget {
       color: SurfaceSettings.instance.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xFF2A313E)),
+        side: BorderSide(color: context.glass.border),
       ),
       onSelected: (_) => onFinished(),
       onCanceled: onFinished,
@@ -3564,16 +3729,16 @@ class _BufferTargetButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: const Color(0xFF2A313E)),
+          border: Border.all(color: context.glass.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.tune, size: 12, color: Color(0xFF9FB0FF)),
+            Icon(Icons.tune, size: 12, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 4),
             Text(
               '预缓冲 ${value}s',
-              style: const TextStyle(fontSize: 10, color: Color(0xFFB8CBFF)),
+              style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.primary),
             ),
           ],
         ),
@@ -3634,10 +3799,12 @@ class _BufferTargetPanelState extends State<_BufferTargetPanel> {
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF1B2A4A) : const Color(0xFF1A1F29),
+          color: selected
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.16)
+              : context.glass.fieldFill,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: selected ? const Color(0xFF385A9F) : const Color(0xFF2A313E),
+            color: selected ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.42) : context.glass.border,
           ),
         ),
         alignment: Alignment.center,
@@ -3645,7 +3812,7 @@ class _BufferTargetPanelState extends State<_BufferTargetPanel> {
           '${seconds}s',
           style: TextStyle(
             fontSize: 10,
-            color: selected ? const Color(0xFFB8CBFF) : const Color(0xFF929BAD),
+            color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -3672,16 +3839,19 @@ class _BufferTargetPanelState extends State<_BufferTargetPanel> {
                   minimumSize: const Size(0, 26),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: const Color(0xFF9FB0FF),
+                  foregroundColor: Theme.of(context).colorScheme.primary,
                 ),
                 child: const Text('恢复默认', style: TextStyle(fontSize: 10)),
               ),
             ],
           ),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             '提前加载更多视频数据，减少网络波动造成的卡顿。',
-            style: TextStyle(fontSize: 10, color: Color(0xFF657086)),
+            style: TextStyle(
+              fontSize: 10,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 14),
           Slider(
@@ -3690,29 +3860,38 @@ class _BufferTargetPanelState extends State<_BufferTargetPanel> {
             max: 120,
             divisions: 115,
             label: '$_value 秒',
-            activeColor: const Color(0xFF5B8CFF),
-            inactiveColor: const Color(0xFF2A313E),
+            activeColor: Theme.of(context).colorScheme.primary,
+            inactiveColor: context.glass.border,
             onChanged: (value) => _setValue(value.round()),
           ),
-          const Row(
+          Row(
             children: [
               Text(
                 '5s',
-                style: TextStyle(fontSize: 9, color: Color(0xFF657086)),
+                style: TextStyle(
+                  fontSize: 9,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               Spacer(),
               Text(
                 '120s',
-                style: TextStyle(fontSize: 9, color: Color(0xFF657086)),
+                style: TextStyle(
+                  fontSize: 9,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              const Text(
+              Text(
                 '精确秒数',
-                style: TextStyle(fontSize: 11, color: Color(0xFF929BAD)),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 12),
               SizedBox(
@@ -3723,20 +3902,22 @@ class _BufferTargetPanelState extends State<_BufferTargetPanel> {
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
                     suffixText: 's',
-                    contentPadding: EdgeInsets.symmetric(
+                    contentPadding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 8,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFF2A313E)),
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
+                      borderSide: BorderSide(color: context.glass.border),
+                      borderRadius: const BorderRadius.all(Radius.circular(6)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFF5B8CFF)),
-                      borderRadius: BorderRadius.all(Radius.circular(6)),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      borderRadius: const BorderRadius.all(Radius.circular(6)),
                     ),
                   ),
                   onChanged: (text) {

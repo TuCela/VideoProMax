@@ -16,6 +16,9 @@ class AppPrefs {
   double volume = 100;
   String fit = 'contain';
 
+  /// 应用主题模式：dark / light / system。
+  String themeMode = 'dark';
+
   /// 壁纸风格 id（空字符串表示关闭）。
   String wallpaperId = 'graphite';
 
@@ -65,6 +68,15 @@ class AppPrefs {
   /// YouTube 手动选定的画质（像素高度，0 表示自动）。
   int ytQualityId = 0;
 
+  /// YouTube 凭证模式：none / browser / file。不存任何 cookie 内容本身。
+  String ytAuthMode = 'none';
+
+  /// 从浏览器读取 cookie 时的浏览器名（edge / chrome / firefox 等）。
+  String ytAuthBrowser = 'edge';
+
+  /// 手动导入的 cookies.txt 路径（Netscape 格式）。
+  String ytCookiePath = '';
+
   /// 最后一次从视频下方点击进入的 UP 主 mid（0 表示还没点过）。
   int lastUpMid = 0;
 
@@ -86,6 +98,7 @@ class AppPrefs {
       danmakuArea = (raw['danmakuArea'] as num?)?.toDouble() ?? danmakuArea;
       volume = (raw['volume'] as num?)?.toDouble() ?? volume;
       fit = raw['fit'] as String? ?? fit;
+      themeMode = raw['themeMode'] as String? ?? themeMode;
       wallpaperId = raw['wallpaperId'] as String? ?? wallpaperId;
       wallpaperIntensity =
           (raw['wallpaperIntensity'] as num?)?.toDouble().clamp(0.0, 1.0) ??
@@ -114,6 +127,9 @@ class AppPrefs {
           (raw['ytMaxHeight'] as num?)?.toInt().clamp(360, 2160) ??
           ytMaxHeight;
       ytQualityId = (raw['ytQualityId'] as num?)?.toInt() ?? ytQualityId;
+      ytAuthMode = raw['ytAuthMode'] as String? ?? ytAuthMode;
+      ytAuthBrowser = raw['ytAuthBrowser'] as String? ?? ytAuthBrowser;
+      ytCookiePath = raw['ytCookiePath'] as String? ?? ytCookiePath;
       lastUpMid = (raw['lastUpMid'] as num?)?.toInt() ?? lastUpMid;
     } catch (_) {
       // 配置损坏就用默认值
@@ -135,6 +151,7 @@ class AppPrefs {
           'danmakuArea': danmakuArea,
           'volume': volume,
           'fit': fit,
+          'themeMode': themeMode,
           'wallpaperId': wallpaperId,
           'wallpaperIntensity': wallpaperIntensity,
           'wallpaperAuto': wallpaperAuto,
@@ -151,6 +168,9 @@ class AppPrefs {
           'proxyUrl': proxyUrl,
           'ytMaxHeight': ytMaxHeight,
           'ytQualityId': ytQualityId,
+          'ytAuthMode': ytAuthMode,
+          'ytAuthBrowser': ytAuthBrowser,
+          'ytCookiePath': ytCookiePath,
           'lastUpMid': lastUpMid,
         }),
       );

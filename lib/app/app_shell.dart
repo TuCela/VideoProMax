@@ -9,12 +9,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../bili/prefs.dart';
+import '../ui/fade_through.dart';
+import '../ui/glass_surface.dart';
 import '../ui/home_page.dart';
 import '../ui/settings_panel.dart';
 import '../ui/settings_page.dart';
 import '../ui/surface_settings.dart';
+import '../ui/theme/app_theme.dart';
 import '../ui/wallpaper.dart';
 import 'app_destination.dart';
+import 'theme_controller.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -39,6 +43,7 @@ class _AppShellState extends State<AppShell> {
       ValueNotifier<AppDestination>(_initialDestination());
   final ValueNotifier<int> _downloadCount = ValueNotifier<int>(0);
   final ValueNotifier<bool> _settingsPanelOpen = ValueNotifier<bool>(false);
+  final ValueNotifier<String> _platform = ValueNotifier<String>('bili');
 
   /// 进入整页设置前所在的目的地。返回时恢复到这里，而不是一律回主页
   /// —— 从下载 / 历史 / UP空间点进设置的人应该回到原来的页面。
@@ -53,6 +58,8 @@ class _AppShellState extends State<AppShell> {
     unawaited(
       _prefs.load().then((_) {
         _syncWallpaper();
+        ThemeController.instance.restore(_prefs.themeMode);
+        _platform.value = _prefs.platform;
         SurfaceSettings.instance.update(_prefs.surfaceOpacity);
         WallpaperSettings.instance.applyEnvironmentOverride();
       }),
@@ -81,6 +88,7 @@ class _AppShellState extends State<AppShell> {
     _downloadCount.dispose();
     _settingsPanelOpen.dispose();
     _destination.dispose();
+    _platform.dispose();
     super.dispose();
   }
 
@@ -96,6 +104,13 @@ class _AppShellState extends State<AppShell> {
       _settingsReturnTo = null;
     }
     _destination.value = destination;
+  }
+
+  void _changePlatform(String code) {
+    if (_platform.value == code) return;
+    _platform.value = code;
+    _prefs.platform = code;
+    unawaited(_prefs.save());
   }
 
   void _openFullSettings() {
@@ -157,9 +172,11 @@ class _AppShellState extends State<AppShell> {
                             _Sidebar(
                               destination: _destination,
                               downloadCount: _downloadCount,
+                              platform: _platform,
                               onSelect: _select,
                               onSettings: () =>
                                   _settingsPanelOpen.value = !panelOpen,
+                              onPlatformChanged: _changePlatform,
                               onHelp: _showHelp,
                             ),
                             Expanded(
@@ -170,7 +187,7 @@ class _AppShellState extends State<AppShell> {
                               child: ValueListenableBuilder<AppDestination>(
                                 valueListenable: _destination,
                                 builder: (context, current, _) {
-                                  return IndexedStack(
+                                  return FadeThroughIndexedStack(
                                     index:
                                         current == AppDestination.settings
                                         ? 1
@@ -179,6 +196,7 @@ class _AppShellState extends State<AppShell> {
                                       HomePage(
                                         destination: _destination,
                                         prefs: _prefs,
+                                        platformNotifier: _platform,
                                         onDownloadCountChanged: (count) =>
                                             _downloadCount.value = count,
                                       ),
@@ -245,82 +263,153 @@ class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.destination,
     required this.downloadCount,
+    required this.platform,
     required this.onSelect,
     required this.onSettings,
+    required this.onPlatformChanged,
     required this.onHelp,
   });
 
   final ValueListenable<AppDestination> destination;
   final ValueListenable<int> downloadCount;
+  final ValueListenable<String> platform;
   final ValueChanged<AppDestination> onSelect;
   final VoidCallback onSettings;
+  final ValueChanged<String> onPlatformChanged;
   final VoidCallback onHelp;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: 78,
-      color: Colors.transparent,
-      child: ValueListenableBuilder<AppDestination>(
-        valueListenable: destination,
-        builder: (context, current, _) {
-          return Column(
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B8CFF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Text(
-                  'VH',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+      child: GlassSurface(
+        level: GlassLevel.navigation,
+        borderRadius: BorderRadius.zero,
+        shadow: false,
+        child: ValueListenableBuilder<AppDestination>(
+          valueListenable: destination,
+          builder: (context, current, _) {
+            return Column(
+              children: [
+                const SizedBox(height: 12),
+                ValueListenableBuilder<String>(
+                  valueListenable: platform,
+                  builder: (context, current, _) => _PlatformSwitcher(
+                    platform: current,
+                    onChanged: onPlatformChanged,
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              for (final item in const [
-                (AppDestination.home, Icons.home_outlined),
-                (AppDestination.history, Icons.history),
-                (AppDestination.downloads, Icons.download_outlined),
-                (AppDestination.space, Icons.people_outline),
-              ])
-                _NavItem(
-                  destination: item.$1,
-                  icon: item.$2,
-                  selected: current == item.$1,
-                  downloadCount: downloadCount,
-                  onTap: () => onSelect(item.$1),
+                const SizedBox(height: 18),
+                for (final item in const [
+                  (AppDestination.home, Icons.home_outlined),
+                  (AppDestination.history, Icons.history),
+                  (AppDestination.downloads, Icons.download_outlined),
+                  (AppDestination.space, Icons.people_outline),
+                ])
+                  _NavItem(
+                    destination: item.$1,
+                    icon: item.$2,
+                    selected: current == item.$1,
+                    downloadCount: downloadCount,
+                    onTap: () => onSelect(item.$1),
+                  ),
+                const Spacer(),
+                IconButton(
+                  tooltip: '设置',
+                  onPressed: onSettings,
+                  icon: Icon(
+                    Icons.settings_outlined,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              const Spacer(),
-              IconButton(
-                tooltip: '设置',
-                onPressed: onSettings,
-                icon: const Icon(
-                  Icons.settings_outlined,
-                  size: 19,
-                  color: Color(0xFF657086),
+                IconButton(
+                  tooltip: '帮助',
+                  onPressed: onHelp,
+                  icon: Icon(
+                    Icons.help_outline,
+                    size: 19,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: '帮助',
-                onPressed: onHelp,
-                icon: const Icon(
-                  Icons.help_outline,
-                  size: 19,
-                  color: Color(0xFF657086),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          );
-        },
+                const SizedBox(height: 12),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PlatformSwitcher extends StatelessWidget {
+  const _PlatformSwitcher({required this.platform, required this.onChanged});
+
+  final String platform;
+  final ValueChanged<String> onChanged;
+
+  static const Map<String, String> _labels = {
+    'bili': '哔哩哔哩',
+    'youtube': 'YouTube',
+    'other': '其他平台',
+  };
+
+  static Color _color(String value) => switch (value) {
+    'bili' => const Color(0xFFFB7299),
+    'youtube' => const Color(0xFFFF0033),
+    _ => const Color(0xFF657086),
+  };
+
+  static IconData _icon(String value) => switch (value) {
+    'bili' => Icons.tv_outlined,
+    'youtube' => Icons.play_circle_fill,
+    _ => Icons.video_collection_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: '切换视频源（当前：${_labels[platform] ?? '其他平台'}）',
+      color: context.glass.overlayFill,
+      padding: EdgeInsets.zero,
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final entry in _labels.entries)
+          PopupMenuItem<String>(
+            value: entry.key,
+            child: Row(
+              children: [
+                Icon(_icon(entry.key), size: 15, color: _color(entry.key)),
+                const SizedBox(width: 8),
+                Text(entry.value, style: const TextStyle(fontSize: 12)),
+                const Spacer(),
+                if (entry.key == platform)
+                  Icon(
+                    Icons.check,
+                    size: 14,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _color(platform),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x2EFFFFFF)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Icon(_icon(platform), size: 20, color: Colors.white),
       ),
     );
   }
@@ -343,18 +432,21 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           width: 62,
           height: 54,
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFF1B2A4A) : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Stack(
             children: [
@@ -366,7 +458,7 @@ class _NavItem extends StatelessWidget {
                     width: 3,
                     height: 26,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF5B8CFF),
+                      color: scheme.primary,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -379,8 +471,8 @@ class _NavItem extends StatelessWidget {
                       icon,
                       size: 19,
                       color: selected
-                          ? const Color(0xFFB8CBFF)
-                          : const Color(0xFF657086),
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
                     ),
                     const SizedBox(height: 5),
                     Text(
@@ -388,8 +480,8 @@ class _NavItem extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 9,
                         color: selected
-                            ? const Color(0xFFB8CBFF)
-                            : const Color(0xFF657086),
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -408,7 +500,7 @@ class _NavItem extends StatelessWidget {
                         height: 15,
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF5B8CFF),
+                          color: scheme.primary,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         alignment: Alignment.center,

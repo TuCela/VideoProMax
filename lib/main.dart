@@ -5,14 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'app/app_shell.dart';
+import 'app/theme_controller.dart';
 import 'bili/data_migration.dart';
+import 'bili/prefs.dart';
 import 'ui/font_settings.dart';
+import 'ui/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   // App rename changed the support dir; move old data over before starting.
   await migrateLegacyData();
+  final prefs = AppPrefs();
+  await prefs.load();
+  ThemeController.instance.init();
+  ThemeController.instance.restore(prefs.themeMode);
   runApp(const VideoHubApp());
 }
 
@@ -21,44 +28,31 @@ class VideoHubApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF5B8CFF),
-      brightness: Brightness.dark,
-    );
-    return ValueListenableBuilder<int>(
-      valueListenable: FontSettings.instance.delta,
-      builder: (_, __, ___) {
-        return MaterialApp(
-          title: 'Video Pro Max',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: scheme,
-            // 页面底色交给壁纸层（WallpaperBackground）提供，
-            // 这里透明才能让代码绘制的背景透出来。
-            scaffoldBackgroundColor: Colors.transparent,
-            cardColor: Colors.transparent,
-            dividerColor: const Color(0xFF2A313E),
-            visualDensity: VisualDensity.compact,
-            // 固定中文字体族：Windows 默认会按字符逐个回退，
-            // 个别汉字会落到宋体，导致同一行标题里出现两种字形。
-            fontFamily: 'Microsoft YaHei UI',
-            fontFamilyFallback: const [
-              'Microsoft YaHei',
-              'Deng',
-              'Segoe UI',
-              'Arial',
-            ],
-          ),
-          builder: (context, child) {
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(FontSettings.instance.scaler),
-              ),
-              child: child ?? const SizedBox.shrink(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance.mode,
+      builder: (_, themeMode, __) {
+        return ValueListenableBuilder<int>(
+          valueListenable: FontSettings.instance.delta,
+          builder: (_, __, ___) {
+            return MaterialApp(
+              title: 'Video Pro Max',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: themeMode,
+              themeAnimationDuration: const Duration(milliseconds: 220),
+              themeAnimationCurve: Curves.easeOutCubic,
+              builder: (context, child) {
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(FontSettings.instance.scaler),
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+              home: const AppShell(),
             );
           },
-          home: const AppShell(),
         );
       },
     );

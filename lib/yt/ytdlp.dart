@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../app/proxy_settings.dart';
+import 'yt_auth.dart';
 
 class YtDlpException implements Exception {
   YtDlpException(this.message);
@@ -71,6 +72,8 @@ class YtDlp {
     if (_deno != null) ...['--js-runtimes', 'deno:$_deno'],
     // 始终显式指定：没有代理时传空串，避免子进程继承到不可用的环境代理。
     ...ProxySettings.instance.ytDlpArgs,
+    // YouTube 登录凭证（浏览器 cookie 或 cookies.txt），用于绕过人机验证。
+    ...YtAuth.instance.ytDlpArgs,
   ];
 
   /// 取 JSON 元数据。[extra] 追加在输入地址之前。
@@ -159,8 +162,16 @@ class YtDlp {
         text.contains('Tunnel connection failed')) {
       return '代理连接失败，请检查设置里的代理地址';
     }
-    if (text.contains('Sign in to confirm')) {
-      return '该视频需要登录才能观看';
+    // YouTube 人机验证：明确告诉用户去设置页配置 YouTube 登录。
+    if (text.contains('Sign in to confirm') ||
+        text.contains('not a bot') ||
+        text.contains('bot')) {
+      return 'YouTube 人机验证拦截：请在设置页「YouTube 登录」导入 cookies.txt '
+          '或从浏览器读取登录状态';
+    }
+    if (text.contains('cookies') &&
+        (text.contains('error') || text.contains('Unable'))) {
+      return 'YouTube 登录凭证读取失败：请在设置页换一个浏览器或导入 cookies.txt';
     }
     return text.length > 160 ? '${text.substring(0, 160)}…' : text;
   }

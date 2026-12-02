@@ -92,6 +92,19 @@ bool FlutterWindow::OnCreate() {
           result->Success();
         } else if (method == "isMaximized") {
           result->Success(flutter::EncodableValue(IsZoomed(GetHandle()) != 0));
+        } else if (method == "setDarkMode") {
+          bool dark = true;
+          if (const auto* arguments =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            const auto it = arguments->find("dark");
+            if (it != arguments->end()) {
+              if (const auto* value = std::get_if<bool>(&it->second)) {
+                dark = *value;
+              }
+            }
+          }
+          SetTitleBarDark(dark);
+          result->Success();
         } else {
           result->Error("unknown_method", "Unknown window method");
         }

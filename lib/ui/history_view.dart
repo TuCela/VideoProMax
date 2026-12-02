@@ -7,10 +7,14 @@ import '../bili/client.dart' show kUserAgent;
 import '../bili/history.dart';
 import '../bili/models.dart';
 import 'surface_settings.dart';
+import 'theme/app_theme.dart';
 
 enum _HistoryTimeFilter { all, today, earlier }
 
 enum _HistorySourceFilter { all, local, cloud }
+
+/// 平台筛选：默认跟随当前视频源，“全部”可跨源查看。
+enum _HistoryPlatformFilter { all, bilibili, youtube }
 
 class HistoryView extends StatefulWidget {
   const HistoryView({
@@ -18,11 +22,14 @@ class HistoryView extends StatefulWidget {
     required this.store,
     required this.cloudEntries,
     required this.onSelect,
+    this.currentPlatform = 'bilibili',
   });
 
   final HistoryStore store;
   final List<HistoryEntry> cloudEntries;
   final ValueChanged<HistoryEntry> onSelect;
+  /// 当前视频源，用于平台筛选的默认值（bili / youtube / other）。
+  final String currentPlatform;
 
   @override
   State<HistoryView> createState() => _HistoryViewState();
@@ -38,6 +45,21 @@ class _HistorySection {
 class _HistoryViewState extends State<HistoryView> {
   _HistoryTimeFilter _timeFilter = _HistoryTimeFilter.all;
   _HistorySourceFilter _sourceFilter = _HistorySourceFilter.all;
+  late _HistoryPlatformFilter _platformFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _platformFilter = _initialPlatformFilter();
+  }
+
+  /// 老记录没有 platform 字段（默认 bilibili），按当前源展示。
+  _HistoryPlatformFilter _initialPlatformFilter() {
+    if (widget.currentPlatform == 'youtube') {
+      return _HistoryPlatformFilter.youtube;
+    }
+    return _HistoryPlatformFilter.bilibili;
+  }
 
   List<HistoryEntry> _merged() {
     final map = <String, HistoryEntry>{};
@@ -69,6 +91,13 @@ class _HistoryViewState extends State<HistoryView> {
     _HistorySourceFilter.all => true,
     _HistorySourceFilter.local => !entry.fromCloud,
     _HistorySourceFilter.cloud => entry.fromCloud,
+  };
+
+  /// 老记录没有 platform 字段， HistoryEntry 默认 bilibili，直接按值比较即可。
+  bool _matchesPlatform(HistoryEntry entry) => switch (_platformFilter) {
+    _HistoryPlatformFilter.all => true,
+    _HistoryPlatformFilter.bilibili => entry.platform != 'youtube',
+    _HistoryPlatformFilter.youtube => entry.platform == 'youtube',
   };
 
   List<_HistorySection> _sections(List<HistoryEntry> entries) {
@@ -106,10 +135,14 @@ class _HistoryViewState extends State<HistoryView> {
         height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: active ? Color(0xFF1B2A4A).withValues(alpha: 0.6) : SurfaceSettings.instance.color,
+          color: active
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.16)
+              : SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(7),
           border: Border.all(
-            color: active ? const Color(0xFF385A9F) : const Color(0xFF2A313E),
+            color: active
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.42)
+                : context.glass.border,
           ),
         ),
         alignment: Alignment.center,
@@ -117,7 +150,9 @@ class _HistoryViewState extends State<HistoryView> {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: active ? const Color(0xFFB8CBFF) : const Color(0xFF929BAD),
+            color: active
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -145,8 +180,8 @@ class _HistoryViewState extends State<HistoryView> {
             icon,
             size: 18,
             color: onPressed == null
-                ? const Color(0xFF657086)
-                : const Color(0xFF929BAD),
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -168,10 +203,13 @@ class _HistoryViewState extends State<HistoryView> {
               Image.network(
                 entry.cover,
                 fit: BoxFit.cover,
-                headers: const {
-                  'Referer': 'https://www.bilibili.com/',
-                  'User-Agent': kUserAgent,
-                },
+                // YouTube 封面不能带 B站 Referer，否则 CDN 会拒绝。
+                headers: entry.platform == 'youtube'
+                    ? const {'User-Agent': kUserAgent}
+                    : const {
+                        'Referer': 'https://www.bilibili.com/',
+                        'User-Agent': kUserAgent,
+                      },
                 errorBuilder: (_, __, ___) =>
                     Container(color: const Color(0xFF2A313E)),
               ),
@@ -198,7 +236,8 @@ class _HistoryViewState extends State<HistoryView> {
     if (entry.partTitle.isNotEmpty && entry.partTitle != entry.title) {
       return entry.partTitle;
     }
-    return entry.kind == 'pgc' ? '版权内容' : '哔哩哔哩';
+    if (entry.kind == 'pgc') return '版权内容';
+    return entry.platform == 'youtube' ? 'YouTube' : '哔哩哔哩';
   }
 
   String _progressLabel(HistoryEntry entry) {
@@ -224,7 +263,7 @@ class _HistoryViewState extends State<HistoryView> {
           decoration: BoxDecoration(
             color: SurfaceSettings.instance.color,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF2A313E)),
+            border: Border.all(color: context.glass.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,9 +292,9 @@ class _HistoryViewState extends State<HistoryView> {
                           _subtitle(entry),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF657086),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 5),
@@ -263,9 +302,9 @@ class _HistoryViewState extends State<HistoryView> {
                           _progressLabel(entry),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9,
-                            color: Color(0xFF5B8CFF),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
@@ -279,9 +318,9 @@ class _HistoryViewState extends State<HistoryView> {
                 children: [
                   Text(
                     entry.fromCloud ? '云端记录' : '本地记录',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9,
-                      color: Color(0xFF657086),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   InkWell(
@@ -291,7 +330,7 @@ class _HistoryViewState extends State<HistoryView> {
                       height: 28,
                       padding: const EdgeInsets.symmetric(horizontal: 11),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF5B8CFF),
+                        color: Theme.of(context).colorScheme.primary,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Row(
@@ -327,15 +366,18 @@ class _HistoryViewState extends State<HistoryView> {
         const SizedBox(height: 20),
         Row(
           children: [
-            const Icon(
+            Icon(
               Icons.calendar_today_outlined,
               size: 15,
-              color: Color(0xFF929BAD),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 7),
             Text(
               section.label,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF929BAD)),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -361,7 +403,7 @@ class _HistoryViewState extends State<HistoryView> {
       color: SurfaceSettings.instance.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: Color(0xFF2A313E)),
+        side: BorderSide(color: context.glass.border),
       ),
       position: RelativeRect.fromLTRB(
         globalPosition.dx,
@@ -371,21 +413,27 @@ class _HistoryViewState extends State<HistoryView> {
       ),
       items: [
         if (entry.fromCloud)
-          const PopupMenuItem<String>(
+          PopupMenuItem<String>(
             height: 36,
             enabled: false,
             child: Text(
               '云端记录，请在 B站 删除',
-              style: TextStyle(fontSize: 12, color: Color(0xFF929BAD)),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           )
         else
-          const PopupMenuItem<String>(
+          PopupMenuItem<String>(
             value: 'delete',
             height: 36,
             child: Text(
               '删除这条记录',
-              style: TextStyle(fontSize: 12, color: Color(0xFFEDF0F7)),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
       ],
@@ -428,7 +476,12 @@ class _HistoryViewState extends State<HistoryView> {
   Widget build(BuildContext context) {
     final allEntries = _merged();
     final entries = allEntries
-        .where((entry) => _matchesTime(entry) && _matchesSource(entry))
+        .where(
+          (entry) =>
+              _matchesTime(entry) &&
+              _matchesSource(entry) &&
+              _matchesPlatform(entry),
+        )
         .toList();
     final sections = _sections(entries);
 
@@ -474,7 +527,8 @@ class _HistoryViewState extends State<HistoryView> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF1B2A4A),
+                                  color: Theme.of(context).colorScheme.primary
+                                      .withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: const Text(
@@ -489,11 +543,11 @@ class _HistoryViewState extends State<HistoryView> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           '合并本地与云端记录，继续上次未看完的视频。',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFF657086),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -527,6 +581,34 @@ class _HistoryViewState extends State<HistoryView> {
                   ],
                 ),
                 const SizedBox(height: 18),
+                Row(
+                  children: [
+                    _chip(
+                      '全部平台',
+                      _platformFilter == _HistoryPlatformFilter.all,
+                      () => setState(
+                        () => _platformFilter = _HistoryPlatformFilter.all,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _chip(
+                      '哔哩哔哩',
+                      _platformFilter == _HistoryPlatformFilter.bilibili,
+                      () => setState(
+                        () => _platformFilter = _HistoryPlatformFilter.bilibili,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _chip(
+                      'YouTube',
+                      _platformFilter == _HistoryPlatformFilter.youtube,
+                      () => setState(
+                        () => _platformFilter = _HistoryPlatformFilter.youtube,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     _chip(
@@ -565,9 +647,9 @@ class _HistoryViewState extends State<HistoryView> {
                     child: Center(
                       child: Text(
                         allEntries.isEmpty ? '还没有播放记录' : '没有符合条件的播放记录',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF8B9099),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),

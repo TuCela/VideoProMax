@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import 'package:flutter/material.dart';
-import 'surface_settings.dart';
+import 'theme/app_theme.dart';
 
 /// 首页分区：rid 为普通分区 id；seasonType 非空表示版权分区（番剧 1 / 国创 4 / 综艺 7）。
 class BiliCategory {
@@ -78,20 +78,23 @@ class _CategoryBarState extends State<CategoryBar> {
     VoidCallback onTap, {
     IconData? icon,
   }) {
-    final foreground = selected
-        ? const Color(0xFFB8CBFF)
-        : const Color(0xFF929BAD);
+    final scheme = Theme.of(context).colorScheme;
+    final foreground = selected ? scheme.primary : scheme.onSurfaceVariant;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: selected ? Color(0xFF1B2A4A).withValues(alpha: 0.6) : SurfaceSettings.instance.color,
-          borderRadius: BorderRadius.circular(16),
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.16)
+              : context.glass.fieldFill,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? const Color(0xFF385A9F) : const Color(0xFF232A36),
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.42)
+                : context.glass.border,
           ),
         ),
         child: Row(

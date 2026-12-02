@@ -29,6 +29,7 @@ class YtVideo {
     required this.id,
     required this.title,
     required this.author,
+    this.channelId = '',
     required this.description,
     required this.cover,
     required this.durationSeconds,
@@ -40,6 +41,8 @@ class YtVideo {
   final String id;
   final String title;
   final String author;
+  /// 频道 ID，用于跳转频道页；搜索结果的 flat-playlist 里可能没有。
+  final String channelId;
   final String description;
   final String cover;
   final int durationSeconds;
@@ -64,6 +67,23 @@ class YtVideo {
     audio: audio,
     durationSeconds: durationSeconds,
   );
+}
+
+/// 频道页数据：简介 + 投稿列表。
+class YtChannel {
+  const YtChannel({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.avatar,
+    required this.videos,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String avatar;
+  final List<VideoItem> videos;
 }
 
 /// YouTube 数据访问：搜索、详情、选流，全部经由 yt-dlp。
@@ -108,6 +128,7 @@ class YoutubeClient {
                   data['channel'] as String? ??
                   '')
               .trim(),
+      channelId: _channelId(data),
       description: (data['description'] as String? ?? '').trim(),
       cover: _thumbnail(data),
       durationSeconds: (data['duration'] as num?)?.toInt() ?? 0,
@@ -138,6 +159,52 @@ class YoutubeClient {
       play: (raw['view_count'] as num?)?.toInt() ?? 0,
       durationSeconds: (raw['duration'] as num?)?.toInt() ?? 0,
       pubdate: 0,
+    );
+  }
+
+  /// yt-dlp 的频道 ID 可能出现在多个字段，优先 UC 开头的标准频道 ID。
+  static String _channelId(Map<String, dynamic> raw) {
+    for (final key in [
+      'channel_id',
+      'uploader_id',
+      'channel_url',
+      'uploader_url',
+    ]) {
+      final value = (raw[key] as String? ?? '').trim();
+      if (value.isEmpty) continue;
+      final match = RegExp(r'UC[\w-]{22}').firstMatch(value);
+      if (match != null) return match.group(0)!;
+    }
+    return '';
+  }
+
+  /// 频道页：简介 + 投稿视频列表。
+  Future<YtChannel> channel(String channelId, {int limit = 40}) async {
+    final url = 'https://www.youtube.com/channel/$channelId/videos';
+    final data = await YtDlp.instance.json(
+      url,
+      extra: ['--flat-playlist', '--playlist-end', '$limit'],
+    );
+    final entries = (data['entries'] as List?) ?? const [];
+    final videos = entries
+        .whereType<Map>()
+        .map((raw) => _item(raw.cast<String, dynamic>()))
+        .whereType<VideoItem>()
+        .toList();
+    final first = entries.isNotEmpty && entries.first is Map
+        ? (entries.first as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    return YtChannel(
+      id: channelId,
+      name: (first['uploader'] as String? ??
+              first['channel'] as String? ??
+              data['uploader'] as String? ??
+              data['title'] as String? ??
+              'YouTube 频道')
+          .trim(),
+      description: (data['description'] as String? ?? '').trim(),
+      avatar: _thumbnail(data),
+      videos: videos,
     );
   }
 

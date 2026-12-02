@@ -693,7 +693,12 @@ class WallpaperBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = state.style;
     if (style == null || state.intensity <= 0.001) {
-      return ColoredBox(color: kWallpaperDarkBase, child: child);
+      return ColoredBox(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? kWallpaperDarkBase
+            : const Color(0xFFF7F8FA),
+        child: child,
+      );
     }
     final light = style.lightBase;
     // 日间配色本身更亮，同样强度下会被压得过暗，这里做一点补偿。

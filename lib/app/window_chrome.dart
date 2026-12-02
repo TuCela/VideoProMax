@@ -13,9 +13,9 @@ class WindowChrome {
 
   static const MethodChannel _channel = MethodChannel('videohub/window');
 
-  static Future<void> invoke(String method) async {
+  static Future<void> invoke(String method, [Object? arguments]) async {
     try {
-      await _channel.invokeMethod<void>(method);
+      await _channel.invokeMethod<void>(method, arguments);
     } catch (_) {
       // 非 Windows 平台或通道未注册时静默忽略。
     }
@@ -30,4 +30,7 @@ class WindowChrome {
   static void minimize() => invoke('minimize');
 
   static void close() => invoke('close');
+
+  static Future<void> setDarkMode(bool dark) =>
+      invoke('setDarkMode', {'dark': dark});
 }

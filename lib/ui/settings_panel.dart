@@ -7,6 +7,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../bili/prefs.dart';
+import 'theme/app_theme.dart';
 import 'wallpaper.dart';
 import 'surface_settings.dart';
 
@@ -95,7 +96,7 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
           color: SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: selected ? const Color(0xFF5B8CFF) : const Color(0xFF2A313E),
+            color: selected ? Theme.of(context).colorScheme.primary : context.glass.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -119,10 +120,10 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
               children: [
                 Text(
                   style.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFE6E9F0),
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 if (style.dayNight) ...[
@@ -130,21 +131,21 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1B2A4A),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(3),
                     ),
-                    child: const Text(
+                    child: Text(
                       '日/夜',
-                      style: TextStyle(fontSize: 9, color: Color(0xFFB8CBFF)),
+                      style: TextStyle(fontSize: 9, color: Theme.of(context).colorScheme.primary),
                     ),
                   ),
                 ],
                 const Spacer(),
                 if (selected)
-                  const Icon(
+                  Icon(
                     Icons.check_circle,
                     size: 12,
-                    color: Color(0xFF5B8CFF),
+                    color: Theme.of(context).colorScheme.primary,
                   ),
               ],
             ),
@@ -166,7 +167,7 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
         height: 17,
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: on ? const Color(0xFF5B8CFF) : const Color(0xFF2A313E),
+          color: on ? Theme.of(context).colorScheme.primary : context.glass.border,
           borderRadius: BorderRadius.circular(9),
         ),
         child: AnimatedAlign(
@@ -193,7 +194,7 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: Material(
-          color: SurfaceSettings.instance.color,
+          color: context.glass.overlayFill,
           child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -211,33 +212,33 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                       color: const Color(0xFF1B2433),
                       borderRadius: BorderRadius.circular(5),
                     ),
-                    child: const Text(
+                    child: Text(
                       '设',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF9FB0FF)),
+                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
+                  Text(
                     '设置',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFE6E9F0),
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const Spacer(),
-                  const Text(
+                  Text(
                     '即时生效',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF657086)),
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
                     tooltip: '关闭',
                     onPressed: widget.onClose,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close,
                       size: 15,
-                      color: Color(0xFF8B9099),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(width: 20, height: 20),
@@ -246,25 +247,25 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFF2A313E)),
+          Divider(height: 1, color: context.glass.border),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '壁纸',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFE6E9F0),
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     '点击缩略图即时预览 · 自动保存',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF8B9099)),
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
@@ -285,13 +286,13 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                       decoration: BoxDecoration(
                         color: widget.prefs.wallpaperId.isEmpty
-                            ? Color(0xFF1B2A4A).withValues(alpha: 0.6)
+                            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.16).withValues(alpha: 0.6)
                             : SurfaceSettings.instance.color,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
                           color: widget.prefs.wallpaperId.isEmpty
-                              ? const Color(0xFF5B8CFF)
-                              : const Color(0xFF2A313E),
+                              ? Theme.of(context).colorScheme.primary
+                              : context.glass.border,
                         ),
                       ),
                       child: Text(
@@ -299,27 +300,27 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                         style: TextStyle(
                           fontSize: 11,
                           color: widget.prefs.wallpaperId.isEmpty
-                              ? const Color(0xFFB8CBFF)
-                              : const Color(0xFF8B9099),
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Divider(height: 1, color: Color(0xFF2A313E)),
+                  Divider(height: 1, color: context.glass.border),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         '背景强度',
-                        style: TextStyle(fontSize: 11, color: Color(0xFFE6E9F0)),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface),
                       ),
                       const Spacer(),
                       Text(
                         widget.prefs.wallpaperIntensity.toStringAsFixed(2),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF9FB0FF),
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
                     ],
@@ -339,16 +340,16 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      const Text(
+                      Text(
                         '内容底板不透明度',
-                        style: TextStyle(fontSize: 11, color: Color(0xFFE6E9F0)),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface),
                       ),
                       const Spacer(),
                       Text(
                         widget.prefs.surfaceOpacity.toStringAsFixed(2),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF9FB0FF),
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
                     ],
@@ -365,12 +366,12 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '跟随时间切换日间 / 夜间',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFFE6E9F0),
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -378,9 +379,9 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     '7:00–19:00 日间',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF657086)),
+                    style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   if (!widget.prefs.wallpaperAuto &&
                       (wallpaperStyleById(widget.prefs.wallpaperId)?.dayNight ??
@@ -406,7 +407,7 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFF2A313E)),
+          Divider(height: 1, color: context.glass.border),
           InkWell(
             onTap: widget.onOpenFullSettings,
             child: SizedBox(
@@ -415,15 +416,15 @@ class _WallpaperSettingsPanelState extends State<WallpaperSettingsPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
-                    const Text(
+                    Text(
                       '完整设置',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF9FB0FF)),
+                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary),
                     ),
                     const Spacer(),
-                    const Icon(
+                    Icon(
                       Icons.arrow_forward,
                       size: 13,
-                      color: Color(0xFF9FB0FF),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ],
                 ),

@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
@@ -55,6 +56,9 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  // Overrides the title bar brightness until the app chooses another mode.
+  void SetTitleBarDark(bool dark);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -90,10 +94,11 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Update the window frame's theme to match the app or system theme.
+  void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  std::optional<bool> title_bar_dark_override_;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

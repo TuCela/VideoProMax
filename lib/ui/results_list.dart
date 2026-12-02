@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../bili/client.dart' show kUserAgent;
 import '../bili/models.dart';
 import 'search_filter_bar.dart';
-import 'surface_settings.dart';
+import 'theme/app_theme.dart';
 
 /// 左侧搜索结果 / 推荐 / 分区列表。
 ///
@@ -68,8 +68,9 @@ class ResultsList extends StatelessWidget {
     return currentBvid == item.bvid;
   }
 
-  Widget _tile(VideoItem item) {
+  Widget _tile(BuildContext context, VideoItem item) {
     final selected = _isPlaying(item);
+    final scheme = Theme.of(context).colorScheme;
     final authorLine = (item.subtitle?.isNotEmpty ?? false)
         ? item.subtitle!
         : item.author;
@@ -86,10 +87,14 @@ class ResultsList extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFF1B2A4A) : SurfaceSettings.instance.color,
-              borderRadius: BorderRadius.circular(9),
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.16)
+                  : context.glass.fieldFill,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: selected ? const Color(0xFF385A9F) : SurfaceSettings.instance.color,
+                color: selected
+                    ? scheme.primary.withValues(alpha: 0.42)
+                    : context.glass.border,
               ),
             ),
             child: Row(
@@ -136,9 +141,9 @@ class ResultsList extends StatelessWidget {
                         authorLine,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFF929BAD),
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       if (meta.isNotEmpty) ...[
@@ -147,9 +152,9 @@ class ResultsList extends StatelessWidget {
                           meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9,
-                            color: Color(0xFF657086),
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -167,7 +172,7 @@ class ResultsList extends StatelessWidget {
               child: Container(
                 width: 3,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF5B8CFF),
+                  color: scheme.primary,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -177,7 +182,7 @@ class ResultsList extends StatelessWidget {
     );
   }
 
-  Widget _body() {
+  Widget _body(BuildContext context) {
     if (loading && items.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -185,7 +190,9 @@ class ResultsList extends StatelessWidget {
       return Center(
         child: Text(
           message ?? '暂无内容',
-          style: const TextStyle(color: Color(0xFF8B9099)),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -208,15 +215,15 @@ class ResultsList extends StatelessWidget {
                     )
                   : Text(
                       hasMore ? '上滑加载更多' : '没有更多了',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF6B7079),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
             ),
           );
         }
-        return _tile(items[index]);
+        return _tile(context, items[index]);
       },
     );
   }
@@ -242,9 +249,9 @@ class ResultsList extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   '${items.length} 个视频',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF657086),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 // 紧贴标题右侧：收起搜索结果栏，字号与标题一致。
@@ -254,7 +261,7 @@ class ResultsList extends StatelessWidget {
                     minimumSize: const Size(0, 26),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: const Color(0xFF9FB0FF),
+                    foregroundColor: Theme.of(context).colorScheme.primary,
                   ),
                   child: const Text('收起', style: TextStyle(fontSize: 13)),
                 ),
@@ -265,7 +272,10 @@ class ResultsList extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     iconSize: 16,
                     onPressed: feedLoading ? null : onRefresh,
-                    icon: const Icon(Icons.refresh, color: Color(0xFF8B9099)),
+                    icon: Icon(
+                      Icons.refresh,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
               ],
             ),
@@ -273,7 +283,7 @@ class ResultsList extends StatelessWidget {
           // 筛选区放在搜索结果区域顶部（列表上方）。
           if (showFilter && onFilterChanged != null)
             SearchFilterBar(filter: filter, onChanged: onFilterChanged!),
-          Expanded(child: _body()),
+          Expanded(child: _body(context)),
         ],
       ),
     );

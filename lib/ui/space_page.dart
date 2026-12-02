@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../bili/client.dart';
 import '../bili/models.dart';
 import 'surface_settings.dart';
+import 'theme/app_theme.dart';
 
 /// 独立的 UP 主空间页面。
 ///
@@ -192,10 +193,13 @@ class _SpacePageState extends State<SpacePage> {
   @override
   Widget build(BuildContext context) {
     if (widget.mid <= 0) {
-      return const Center(
+      return Center(
         child: Text(
           '请先扫码登录，再打开 UP 首页',
-          style: TextStyle(fontSize: 13, color: Color(0xFF8B9099)),
+          style: TextStyle(
+            fontSize: 13,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -231,15 +235,15 @@ class _SpacePageState extends State<SpacePage> {
                   ),
                 )
               else if (!_hasMore && _items.isNotEmpty && _tab == _tabVideos)
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Center(
                       child: Text(
                         '没有更多了',
                         style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF6E7480),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -394,7 +398,10 @@ class _SpacePageState extends State<SpacePage> {
                 const Spacer(),
                 Text(
                   'UP 主空间',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF5E6D7E)),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -410,14 +417,18 @@ class _SpacePageState extends State<SpacePage> {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: const Color(0xFF2A2E36),
+        color: context.glass.border,
         border: Border.all(color: const Color(0xFF7C93FF), width: 2),
         image: info != null && info.face.isNotEmpty
             ? DecorationImage(image: NetworkImage(info.face), fit: BoxFit.cover)
             : null,
       ),
       child: info == null || info.face.isEmpty
-          ? const Icon(Icons.person, size: 22, color: Color(0xFF8B9099))
+          ? Icon(
+              Icons.person,
+              size: 22,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            )
           : null,
     );
   }
@@ -442,9 +453,10 @@ class _SpacePageState extends State<SpacePage> {
               Icon(
                 icon,
                 size: 14,
+                // 选中底板是深蓝，必须配浅字；未选中走主题语义色。
                 color: selected
-                    ? const Color(0xFFC9D4FF)
-                    : const Color(0xFF7E848E),
+                    ? const Color(0xFFDCE4FF)
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 5),
               Text(
@@ -454,7 +466,7 @@ class _SpacePageState extends State<SpacePage> {
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   color: selected
                       ? const Color(0xFFDCE4FF)
-                      : const Color(0xFF9AA0AA),
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -468,7 +480,7 @@ class _SpacePageState extends State<SpacePage> {
       decoration: BoxDecoration(
         color: SurfaceSettings.instance.color,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF2A2E36)),
+        border: Border.all(color: context.glass.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -587,15 +599,16 @@ class _SpacePageState extends State<SpacePage> {
 
   /// 区块标题：主标题 + 灰色计数。
   Widget _sectionTitle(String title, String count) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: Color(0xFFE8EAED),
+            color: scheme.onSurface,
           ),
         ),
         if (count.isNotEmpty)
@@ -603,7 +616,7 @@ class _SpacePageState extends State<SpacePage> {
             padding: const EdgeInsets.only(left: 6),
             child: Text(
               count,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF6E7480)),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
       ],
@@ -622,14 +635,20 @@ class _SpacePageState extends State<SpacePage> {
           color: selected ? const Color(0xFF232B47) : SurfaceSettings.instance.color,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: selected ? const Color(0xFF3E5BD6) : const Color(0xFF2A2E36),
+            color: selected
+                ? const Color(0xFF3E5BD6)
+                : context.glass.border,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected) ...[
-              const Icon(Icons.check, size: 12, color: Color(0xFF9FB0FF)),
+              Icon(
+                Icons.check,
+                size: 12,
+                color: const Color(0xFFC9D4FF),
+              ),
               const SizedBox(width: 3),
             ],
             Text(
@@ -637,8 +656,8 @@ class _SpacePageState extends State<SpacePage> {
               style: TextStyle(
                 fontSize: 11,
                 color: selected
-                    ? const Color(0xFFC9D4FF)
-                    : const Color(0xFF9AA0AA),
+                    ? const Color(0xFFDCE4FF)
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -654,15 +673,19 @@ class _SpacePageState extends State<SpacePage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.inbox_outlined,
               size: 28,
-              color: Color(0xFF3A3F48),
+              color: Theme.of(context).colorScheme.onSurfaceVariant
+                  .withValues(alpha: 0.5),
             ),
             const SizedBox(height: 8),
             Text(
               text,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6E7480)),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -685,16 +708,19 @@ class _SpacePageState extends State<SpacePage> {
           if (item.timeText.isNotEmpty)
             Text(
               item.timeText,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF6E7480)),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           const SizedBox(height: 5),
           if (item.text.isNotEmpty)
             SelectableText(
               item.text,
               maxLines: 4,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFFDDDDDD),
+                color: Theme.of(context).colorScheme.onSurface,
                 height: 1.4,
               ),
             ),
@@ -727,9 +753,9 @@ class _SpacePageState extends State<SpacePage> {
                           item.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFFE8EAED),
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -738,9 +764,9 @@ class _SpacePageState extends State<SpacePage> {
                             if (item.playText.isNotEmpty) item.playText,
                             if (item.durationText.isNotEmpty) item.durationText,
                           ].join(' · '),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF8B9099),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -805,27 +831,27 @@ class _SpacePageState extends State<SpacePage> {
                       item.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFFE8EAED),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '共 ${item.total} 个视频',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFF8B9099),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     if (item.description.isNotEmpty)
                       SelectableText(
                         item.description,
                         maxLines: 2,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFF6E7480),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -849,16 +875,16 @@ class _SpacePageState extends State<SpacePage> {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF20242C),
+                        color: context.glass.fieldFill,
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         video.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Color(0xFFC9CDD4),
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -905,17 +931,17 @@ class _SpacePageState extends State<SpacePage> {
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFFE8EAED),
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${_countText(item.play)}播放 · ${item.durationText}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: Color(0xFF8B9099),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],

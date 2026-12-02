@@ -7,6 +7,7 @@ import '../bili/client.dart' show kUserAgent;
 import '../bili/download_service.dart';
 import '../bili/download_store.dart';
 import 'surface_settings.dart';
+import 'theme/app_theme.dart';
 
 /// 下载页左侧的筛选标签。
 enum DownloadFilter { downloaded, downloading, paused, failed }
@@ -105,7 +106,7 @@ class _DownloadListState extends State<DownloadList> {
                               '全部',
                               null,
                               widget.store.records.length,
-                              const Color(0xFF9FB0FF),
+                              Theme.of(context).colorScheme.primary,
                               Icons.apps,
                               compact: compact,
                               itemWidth: itemWidth,
@@ -117,7 +118,7 @@ class _DownloadListState extends State<DownloadList> {
                               '下载中',
                               DownloadFilter.downloading,
                               _count(DownloadFilter.downloading),
-                              const Color(0xFF9FB0FF),
+                              Theme.of(context).colorScheme.primary,
                               Icons.downloading,
                               compact: compact,
                               itemWidth: itemWidth,
@@ -181,9 +182,9 @@ class _DownloadListState extends State<DownloadList> {
                         const SizedBox(height: 10),
                         Text(
                           _emptyText(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF8B9099),
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -225,7 +226,7 @@ class _DownloadListState extends State<DownloadList> {
                   : SurfaceSettings.instance.color,
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                color: selected ? color : const Color(0xFF2A313E),
+                color: selected ? color : context.glass.border,
               ),
             ),
             child: compact
@@ -321,7 +322,7 @@ class _DownloadListState extends State<DownloadList> {
         ? const Color(0xFFFFD43B)
         : r.isFailed
         ? const Color(0xFFFF8787)
-        : const Color(0xFF9FB0FF);
+        : Theme.of(context).colorScheme.primary;
     final stateIcon = isDone
         ? Icons.check_circle_outline
         : isPaused
@@ -335,7 +336,7 @@ class _DownloadListState extends State<DownloadList> {
       decoration: BoxDecoration(
         color: SurfaceSettings.instance.color,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF2A313E)),
+        border: Border.all(color: context.glass.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,9 +386,9 @@ class _DownloadListState extends State<DownloadList> {
                     const SizedBox(height: 5),
                     Text(
                       '${r.qualityLabel} · ${r.message}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
-                        color: Color(0xFF8B9099),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -431,7 +432,7 @@ class _DownloadListState extends State<DownloadList> {
               child: LinearProgressIndicator(
                 value: r.progress,
                 minHeight: 3,
-                backgroundColor: const Color(0xFF2A2E36),
+                backgroundColor: context.glass.fieldFill,
                 valueColor: AlwaysStoppedAnimation<Color>(stateColor),
               ),
             ),
