@@ -422,12 +422,15 @@ class DownloadService {
         'https://www.youtube.com/watch?v=${task.videoId}',
       ]);
       final errors = StringBuffer();
-      process.stderr.transform(utf8.decoder).listen(errors.write);
+      // 与 ytdlp.dart 一致：yt-dlp 输出可能混入非 UTF-8 字节，
+      // 严格解码会抛 FormatException 打断整个下载流程。
+      final decoder = const Utf8Decoder(allowMalformed: true);
+      process.stderr.transform(decoder).listen(errors.write);
       final pattern = RegExp(
         r'\[download\]\s+([\d.]+)% of\s+~?\s*([\d.]+)([KMGT]?i?B) at\s+([\d.]+)([KMGT]?i?B)/s',
       );
       await for (final line in process.stdout
-          .transform(utf8.decoder)
+          .transform(decoder)
           .transform(const LineSplitter())) {
         if (cancelToken.isCancelled) {
           process.kill();

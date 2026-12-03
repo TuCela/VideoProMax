@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../app/proxy_settings.dart';
+import '../bili/client.dart' show kUserAgent;
 import 'yt_auth.dart';
 
 class YtDlpException implements Exception {
@@ -69,6 +70,11 @@ class YtDlp {
     '--no-progress',
     // 有新版本时才提示，不阻塞输出。
     '--no-check-formats',
+    // YouTube 的 googlevideo 直链签名与请求 UA 绑定：yt-dlp 用哪个 UA
+    // 解析，mpv 就必须用同一个 UA 请求，否则部分视频返回 403，
+    // 表现为“当前线路加载失败”。这里与 home_page._mediaHeaders 保持一致。
+    '--user-agent',
+    kUserAgent,
     if (_deno != null) ...['--js-runtimes', 'deno:$_deno'],
     // 始终显式指定：没有代理时传空串，避免子进程继承到不可用的环境代理。
     ...ProxySettings.instance.ytDlpArgs,
@@ -130,12 +136,17 @@ class YtDlp {
     final process = await Process.start(exe, args);
     final out = StringBuffer();
     final err = StringBuffer();
+    // yt-dlp 的输出偶尔混入非 UTF-8 字节（代理返回的原始数据、某些视频
+    // 标题里的特殊编码）。严格模式的 utf8.decoder 会抛 FormatException
+    // 并把整个播放链路打断（表现为“YouTube 播放失败：Unexpected extension
+    // byte”），用 allowMalformed 让坏字节退化成替换字符即可。
+    final decoder = const Utf8Decoder(allowMalformed: true);
     final outDone = process.stdout
-        .transform(utf8.decoder)
+        .transform(decoder)
         .listen(out.write)
         .asFuture<void>();
     final errDone = process.stderr
-        .transform(utf8.decoder)
+        .transform(decoder)
         .listen(err.write)
         .asFuture<void>();
     var code = -1;
